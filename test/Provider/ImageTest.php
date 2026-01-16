@@ -7,15 +7,12 @@ namespace Faker\Test\Provider;
 use Faker\Provider\Image;
 use Faker\Test\TestCase;
 
-/**
- * @group legacy
- */
 final class ImageTest extends TestCase
 {
     public function testImageUrlUses640x680AsTheDefaultSize(): void
     {
         self::assertMatchesRegularExpression(
-            '#^https://via.placeholder.com/640x480.png/#',
+            '#^https://picsum\.photos/640/480#',
             Image::imageUrl(),
         );
     }
@@ -23,27 +20,38 @@ final class ImageTest extends TestCase
     public function testImageUrlAcceptsCustomWidthAndHeight(): void
     {
         self::assertMatchesRegularExpression(
-            '#^https://via.placeholder.com/800x400.png/#',
+            '#^https://picsum\.photos/800/400#',
             Image::imageUrl(800, 400),
         );
     }
 
+    /**
+     * @group legacy
+     */
     public function testImageUrlAcceptsCustomCategory(): void
     {
+        // Category is not supported by picsum.photos, but is used as seed when randomize=false
         self::assertMatchesRegularExpression(
-            '#^https://via.placeholder.com/800x400.png/[\w]{6}\?text=nature\+.*#',
-            Image::imageUrl(800, 400, 'nature'),
+            '#^https://picsum\.photos/seed/nature/800/400#',
+            Image::imageUrl(800, 400, 'nature', false),
         );
     }
 
+    /**
+     * @group legacy
+     */
     public function testImageUrlAcceptsCustomText(): void
     {
+        // Word is used as seed when randomize=false
         self::assertMatchesRegularExpression(
-            '#^https://via.placeholder.com/800x400.png/[\w]{6}\?text=nature\+Faker#',
+            '#^https://picsum\.photos/seed/Faker/800/400#',
             Image::imageUrl(800, 400, 'nature', false, 'Faker'),
         );
     }
 
+    /**
+     * @group legacy
+     */
     public function testImageUrlReturnsLinkToRegularImageWhenGrayIsFalse(): void
     {
         $imageUrl = Image::imageUrl(
@@ -56,11 +64,14 @@ final class ImageTest extends TestCase
         );
 
         self::assertMatchesRegularExpression(
-            '#^https://via.placeholder.com/800x400.png/[\w]{6}\?text=nature\+Faker#',
+            '#^https://picsum\.photos/seed/Faker/800/400$#',
             $imageUrl,
         );
     }
 
+    /**
+     * @group legacy
+     */
     public function testImageUrlReturnsLinkToRegularImageWhenGrayIsTrue(): void
     {
         $imageUrl = Image::imageUrl(
@@ -73,20 +84,26 @@ final class ImageTest extends TestCase
         );
 
         self::assertMatchesRegularExpression(
-            '#^https://via.placeholder.com/800x400.png/CCCCCC\?text=nature\+Faker#',
+            '#^https://picsum\.photos/seed/Faker/800/400\?grayscale$#',
             $imageUrl,
         );
     }
 
-    public function testImageUrlAddsARandomGetParameterByDefault(): void
+    public function testImageUrlReturnsRandomImageByDefault(): void
     {
+        // Picsum returns random images by default (no seed in URL)
         $url = Image::imageUrl(800, 400);
-        $splitUrl = preg_split('/\?text=/', $url);
 
-        self::assertEquals(count($splitUrl), 2);
-        self::assertMatchesRegularExpression('#\w*#', $splitUrl[1]);
+        self::assertMatchesRegularExpression(
+            '#^https://picsum\.photos/800/400$#',
+            $url,
+        );
+        self::assertStringNotContainsString('seed', $url);
     }
 
+    /**
+     * @group legacy
+     */
     public function testImageUrlThrowsExceptionOnInvalidImageFormat(): void
     {
         $this->expectException(\InvalidArgumentException::class);
@@ -103,22 +120,26 @@ final class ImageTest extends TestCase
 
     public function testImageUrlAcceptsDifferentImageFormats(): void
     {
-        foreach (Image::getFormats() as $format) {
-            $imageUrl = Image::imageUrl(
-                800,
-                400,
-                'nature',
-                false,
-                'Faker',
-                true,
-                $format,
-            );
+        // Test jpg format (default for picsum)
+        $imageUrl = Image::imageUrl(800, 400, null, false, 'Faker', true, 'jpg');
+        self::assertMatchesRegularExpression(
+            '#^https://picsum\.photos/seed/Faker/800/400\?grayscale$#',
+            $imageUrl,
+        );
 
-            self::assertMatchesRegularExpression(
-                "#^https://via.placeholder.com/800x400.{$format}/CCCCCC\?text=nature\+Faker#",
-                $imageUrl,
-            );
-        }
+        // Test webp format
+        $imageUrl = Image::imageUrl(800, 400, null, false, 'Faker', true, 'webp');
+        self::assertMatchesRegularExpression(
+            '#^https://picsum\.photos/seed/Faker/800/400\.webp\?grayscale$#',
+            $imageUrl,
+        );
+
+        // Test png is converted to jpg
+        $imageUrl = Image::imageUrl(800, 400, null, false, 'Faker', false, 'png');
+        self::assertMatchesRegularExpression(
+            '#^https://picsum\.photos/seed/Faker/800/400$#',
+            $imageUrl,
+        );
     }
 
     public function testDownloadWithDefaults(): void
@@ -128,31 +149,44 @@ final class ImageTest extends TestCase
         $file = Image::image(sys_get_temp_dir());
         self::assertFileExists($file);
 
-        self::checkImageProperties($file, 640, 480, 'png');
+        self::checkImageProperties($file, 640, 480, 'jpg');
     }
 
     public function testDownloadWithDifferentImageFormats(): void
     {
         self::checkUrlConnection(Image::BASE_URL);
 
-        foreach (Image::getFormats() as $format) {
-            $width = 800;
-            $height = 400;
-            $file = Image::image(
-                sys_get_temp_dir(),
-                $width,
-                $height,
-                'nature',
-                true,
-                false,
-                'Faker',
-                true,
-                $format,
-            );
-            self::assertFileExists($file);
+        // Test jpg format
+        $width = 800;
+        $height = 400;
+        $file = Image::image(
+            sys_get_temp_dir(),
+            $width,
+            $height,
+            null,
+            true,
+            false,
+            'Faker',
+            true,
+            'jpg',
+        );
+        self::assertFileExists($file);
+        self::checkImageProperties($file, $width, $height, 'jpg');
 
-            self::checkImageProperties($file, $width, $height, $format);
-        }
+        // Test webp format
+        $file = Image::image(
+            sys_get_temp_dir(),
+            $width,
+            $height,
+            null,
+            true,
+            false,
+            'Faker',
+            true,
+            'webp',
+        );
+        self::assertFileExists($file);
+        self::checkImageProperties($file, $width, $height, 'webp');
     }
 
     private static function checkImageProperties(
